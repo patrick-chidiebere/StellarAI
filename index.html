@@ -1066,15 +1066,25 @@ function scrollToBottom(){
   if(Math.abs(els.chatScroll.scrollTop-target)>2)els.chatScroll.scrollTop=target;
  });
 }
-function markChatScrollIntent(){chatUserScrollIntentAt=Date.now();chatLastUserScrollTop=els.chatScroll.scrollTop;}
-['wheel','touchmove','pointerdown','pointermove'].forEach(type=>els.chatScroll.addEventListener(type,markChatScrollIntent,{passive:true}));
-els.chatScroll.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))markChatScrollIntent();});
+chatLastUserScrollTop=els.chatScroll.scrollTop;
+function markChatScrollIntent(event){
+ // Record intent only. Never overwrite the previous scroll position here:
+ // pointer/touch move events can fire before the browser emits its scroll event.
+ chatUserScrollIntentAt=Date.now();
+ if(event?.type==='wheel'&&event.deltaY < -1)chatFollowOutput=false;
+}
+['wheel','touchstart','touchmove','pointerdown'].forEach(type=>els.chatScroll.addEventListener(type,markChatScrollIntent,{passive:true}));
+els.chatScroll.addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(e.key))markChatScrollIntent(e);});
 els.chatScroll.addEventListener('scroll',()=>{
- if(Date.now()-chatUserScrollIntentAt>1400)return;
- const current=els.chatScroll.scrollTop,delta=current-chatLastUserScrollTop;
+ const current=els.chatScroll.scrollTop;
+ const delta=current-chatLastUserScrollTop;
  const remaining=els.chatScroll.scrollHeight-current-els.chatScroll.clientHeight;
- if(delta < -1)chatFollowOutput=false;
- else if(delta > 1&&remaining<90)chatFollowOutput=true;
+ // Only user-initiated movement changes follow mode. Layout changes and
+ // content re-rendering must not silently re-enable bottom-following.
+ if(Date.now()-chatUserScrollIntentAt<2500){
+  if(delta < -1)chatFollowOutput=false;
+  else if(delta > 1&&remaining<120)chatFollowOutput=true;
+ }
  chatLastUserScrollTop=current;
 },{passive:true});
 function copyText(text){if(!text){toast('Nothing to copy.');return;}if(navigator.clipboard?.writeText){navigator.clipboard.writeText(text).then(()=>toast('Copied to clipboard.','success')).catch(()=>fallbackCopy(text));}else fallbackCopy(text);}
